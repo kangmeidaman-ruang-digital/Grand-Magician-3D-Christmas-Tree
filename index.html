@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grand Magician — 3D Stardust Christmas Tree</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js Stable CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- MediaPipe Hands & Camera Utils -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <!-- Google Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background:
+                radial-gradient(ellipse at 18% 22%, rgba(92, 34, 150, 0.34) 0%, transparent 48%),
+                radial-gradient(ellipse at 82% 28%, rgba(16, 128, 175, 0.28) 0%, transparent 46%),
+                radial-gradient(ellipse at 50% 78%, rgba(168, 42, 118, 0.24) 0%, transparent 52%),
+                radial-gradient(circle at 68% 65%, rgba(255, 190, 80, 0.10) 0%, transparent 38%),
+                radial-gradient(circle at 50% 45%, #0d0d2b 0%, #060618 48%, #020208 100%);
+            font-family: 'Inter', sans-serif;
+            color: #ffffff;
+        }
+        /* Subtle animated abstract aurora veil */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: -20%;
+            background:
+                conic-gradient(from 120deg at 30% 40%, rgba(103, 232, 249, 0.06), rgba(192, 132, 252, 0.07), rgba(251, 113, 133, 0.05), rgba(253, 224, 71, 0.04), rgba(103, 232, 249, 0.06));
+            filter: blur(70px);
+            pointer-events: none;
+            z-index: 0;
+            animation: auroraDrift 22s ease-in-out infinite alternate;
+        }
+        @keyframes auroraDrift {
+            0% { transform: translate(-2%, -1%) rotate(0deg) scale(1); }
+            100% { transform: translate(2%, 2%) rotate(8deg) scale(1.08); }
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        /* Subtle Glassmorphic UI Buttons */
+        .magic-btn {
+            background: rgba(15, 18, 38, 0.45);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 223, 128, 0.2);
+            color: rgba(255, 240, 200, 0.85);
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        }
+        .magic-btn:hover {
+            background: rgba(255, 215, 100, 0.18);
+            border-color: rgba(255, 223, 128, 0.65);
+            color: #fff6d1;
+            transform: translateY(-2px);
+            box-shadow: 0 0 18px rgba(255, 210, 90, 0.35);
+        }
+        .magic-btn.active {
+            background: rgba(255, 200, 60, 0.25);
+            border-color: rgba(255, 220, 100, 0.9);
+            color: #ffe89e;
+            box-shadow: 0 0 20px rgba(255, 200, 60, 0.45);
+        }
+        /* Minimalist PiP Camera Overlay */
+        #pip-container {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            width: 210px;
+            height: 145px;
+            border-radius: 14px;
+            overflow: hidden;
+            z-index: 20;
+            border: 1px solid rgba(255, 220, 130, 0.28);
+            background: #000000;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), 0 0 15px rgba(255, 200, 90, 0.08);
+            transition: opacity 0.4s ease, transform 0.4s ease;
+        }
+        #pip-container.hidden-pip {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(12px) scale(0.95);
+        }
+        #webcam-video {
+            display: none;
+        }
+        #pip-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            transform: scaleX(-1); /* Mirror view */
+        }
+        /* Responsive adjustments for mobile */
+        @media (max-width: 640px) {
+            #pip-container {
+                width: 132px;
+                height: 92px;
+                bottom: 14px;
+                right: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Ultra-Minimalist Top-Right Controls -->
+    <div class="fixed top-4 right-4 z-30 flex items-center gap-2.5">
+        <!-- Toggle Camera -->
+        <button id="btn-cam" class="magic-btn active w-10 h-10 rounded-full flex items-center justify-center" title="Aktifkan/Matikan Kamera">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 7l-7 5 7 5V7z"></path>
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+            </svg>
+        </button>
+        <!-- Toggle Christmas Remix Music -->
+        <button id="btn-music" class="magic-btn w-10 h-10 rounded-full flex items-center justify-center" title="Musik Remix Natal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18V5l12-2v13"></path>
+                <circle cx="6" cy="18" r="3"></circle>
+                <circle cx="18" cy="16" r="3"></circle>
+            </svg>
+        </button>
+        <!-- Reset Magic -->
+        <button id="btn-reset" class="magic-btn w-10 h-10 rounded-full flex items-center justify-center" title="Reset Sihir">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+            </svg>
+        </button>
+        <!-- Grand Finale Trigger -->
+        <button id="btn-finale" class="magic-btn w-10 h-10 rounded-full flex items-center justify-center" title="Grand Finale">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Subtle Attribution Bottom-Left -->
+    <div class="fixed bottom-4 left-5 z-20 text-[11px] tracking-[0.18em] uppercase text-amber-100/35 pointer-events-none font-light">
+        Created by Mei Mendrofa
+    </div>
+
+    <!-- Minimalist Picture-in-Picture (PiP) Camera Overlay -->
+    <div id="pip-container">
+        <video id="webcam-video" autoplay playsinline></video>
+        <canvas id="pip-canvas"></canvas>
+    </div>
+
+    <script>
+        /**
+         * =========================================================================
+         * 1. WEB AUDIO API — CHRISTMAS REMIX SYNTHESIZER (BEAT-REACTIVE)
+         * =========================================================================
+         */
+        class ChristmasRemixEngine {
+            constructor() {
+                this.ctx = null;
+                this.isPlaying = false;
+                this.timer = null;
+                this.step = 0;
+                this.bpm = 128;
+                this.beatEnergy = 0; // 0..1 visual pulse
+                this.bassEnergy = 0;
+
+                // Jingle Bells Remix melody (MIDI notes, 0 = rest)
+                this.melody = [
+                    76,0,76,0,76,0,0,0, 76,0,76,0,76,0,0,0,
+                    76,0,79,0,72,0,74,0, 76,0,0,0,0,0,0,0,
+                    77,0,77,0,77,0,77,0, 77,0,76,0,76,0,76,76,
+                    76,0,74,0,74,0,76,0, 74,0,0,0,79,0,0,0,
+                    76,0,76,0,76,0,0,0, 76,0,76,0,76,0,0,0,
+                    76,0,79,0,72,0,74,0, 76,0,0,0,0,0,0,0,
+                    77,0,77,0,77,0,77,0, 77,0,76,0,76,0,76,76,
+                    79,0,79,0,77,0,74,0, 72,0,0,0,0,0,0,0
+                ];
+                // Energetic electronic bassline
+                this.bass = [
+                    48,0,0,48, 0,0,48,0, 48,0,0,48, 0,0,48,0,
+                    48,0,0,48, 0,0,48,0, 48,0,0,48, 0,43,45,47,
+                    41,0,0,41, 0,0,41,0, 48,0,0,48, 0,0,48,0,
+                    43,0,0,43, 0,0,43,0, 43,0,47,0, 50,0,43,0
+                ];
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            midiToFreq(m) {
+                return 440 * Math.pow(2, (m - 69) / 12);
+            }
+
+            playKick(time) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.frequency.setValueAtTime(140, time);
+                osc.frequency.exponentialRampToValueAtTime(38, time + 0.14);
+                gain.gain.setValueAtTime(0.45, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
+                osc.start(time);
+                osc.stop(time + 0.26);
+                this.beatEnergy = 1.0;
+                this.bassEnergy = 1.0;
+            }
+
+            playHiHat(time, accent = false) {
+                const bufferSize = this.ctx.sampleRate * 0.04;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.setValueAtTime(7500, time);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(accent ? 0.09 : 0.045, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(time);
+            }
+
+            playBell(time, freq) {
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc1.type = 'triangle';
+                osc2.type = 'sine';
+                osc1.frequency.setValueAtTime(freq, time);
+                osc2.frequency.setValueAtTime(freq * 2, time);
+
+                const g2 = this.ctx.createGain();
+                g2.gain.setValueAtTime(0.25, time);
+
+                osc1.connect(gain);
+                osc2.connect(g2);
+                g2.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                gain.gain.setValueAtTime(0.11, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.35);
+
+                osc1.start(time);
+                osc2.start(time);
+                osc1.stop(time + 0.36);
+                osc2.stop(time + 0.36);
+            }
+
+            playBass(time, freq) {
+                const osc = this.ctx.createOscillator();
+                const filter = this.ctx.createBiquadFilter();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(freq, time);
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(420, time);
+                filter.frequency.exponentialRampToValueAtTime(140, time + 0.16);
+                gain.gain.setValueAtTime(0.14, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(time);
+                osc.stop(time + 0.19);
+            }
+
+            toggle(forceState = null) {
+                const target = forceState !== null ? forceState : !this.isPlaying;
+                if (target && !this.isPlaying) {
+                    this.init();
+                    this.isPlaying = true;
+                    const stepMs = (60 / this.bpm / 4) * 1000;
+                    this.timer = setInterval(() => this.tick(), stepMs);
+                    document.getElementById('btn-music').classList.add('active');
+                } else if (!target && this.isPlaying) {
+                    this.isPlaying = false;
+                    clearInterval(this.timer);
+                    document.getElementById('btn-music').classList.remove('active');
+                }
+            }
+
+            tick() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const s = this.step % 128;
+
+                // Kick every 4th step (4-on-the-floor)
+                if (s % 4 === 0) this.playKick(now);
+                // Off-beat crisp hi-hats
+                if (s % 2 === 1) this.playHiHat(now, s % 4 === 2);
+                // Bassline
+                const bNote = this.bass[s % this.bass.length];
+                if (bNote > 0) this.playBass(now, this.midiToFreq(bNote));
+                // Crystal bell melody
+                const mNote = this.melody[s];
+                if (mNote > 0) this.playBell(now, this.midiToFreq(mNote));
+
+                this.step++;
+            }
+
+            update(dt) {
+                this.beatEnergy = Math.max(0, this.beatEnergy - dt * 3.8);
+                this.bassEnergy = Math.max(0, this.bassEnergy - dt * 2.5);
+            }
+        }
+
+        const audioEngine = new ChristmasRemixEngine();
+
+        /**
+         * =========================================================================
+         * 2. THREE.JS SCENE, PROCEDURAL GLOW TEXTURE & STARDUST SYSTEM
+         * =========================================================================
+         */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x03030a, 0.032);
+
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 3.6, 11.5);
+        camera.lookAt(0, 2.7, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        // Procedural Radial Glow Texture via HTML5 Canvas (No external image files)
+        function createStardustTexture(innerColor = '#ffffff', midColor = 'rgba(255,230,150,0.45)') {
+            const c = document.createElement('canvas');
+            c.width = 64;
+            c.height = 64;
+            const ctx = c.getContext('2d');
+            const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0, innerColor);
+            grad.addColorStop(0.22, midColor);
+            grad.addColorStop(0.55, 'rgba(255,255,255,0.08)');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 64, 64);
+            const tex = new THREE.CanvasTexture(c);
+            tex.needsUpdate = true;
+            return tex;
+        }
+        const dustTexture = createStardustTexture();
+
+        // Main rotatable root for the Tree & Decorations
+        const treeRoot = new THREE.Group();
+        scene.add(treeRoot);
+
+        // Global State
+        const STATE = {
+            stage: 1, // 1: Summoning, 2: Decorating, 3: Finale
+            summonProgress: 0, // 0..1
+            targetRotationY: 0,
+            currentRotationY: 0,
+            targetScale: 1,
+            currentScale: 1,
+            finaleActive: false,
+            finaleWaveY: 0,
+            pulseRingActive: false,
+            pulseRingRadius: 0.1,
+            draggingOrbIndex: -1,
+            ornamentsPlaced: 0,
+            ribbonPlaced: false,
+            lightsPlaced: false,
+            starPlaced: false,
+            greetingActive: false,
+            greetingProgress: 0
+        };
+
+        /**
+         * 2A. MAGIC CIRCLE (Golden Rotating Spell Ring on Floor)
+         */
+        const magicCircleGroup = new THREE.Group();
+        magicCircleGroup.position.y = -0.3;
+        scene.add(magicCircleGroup);
+
+        function buildMagicCircle() {
+            const pts = [];
+            const cols = [];
+            const cGold = new THREE.Color(0xffd269);
+            const cAmber = new THREE.Color(0xff9f38);
+
+            // Concentric rings + runic ticks
+            const radii = [2.6, 3.2, 3.9, 4.15];
+            radii.forEach((r, idx) => {
+                const count = 90 + idx * 40;
+                for (let i = 0; i < count; i++) {
+                    const a = (i / count) * Math.PI * 2;
+                    pts.push(Math.cos(a) * r, 0, Math.sin(a) * r);
+                    const c = idx % 2 === 0 ? cGold : cAmber;
+                    cols.push(c.r, c.g, c.b);
+                }
+            });
+            // Star hexagram inside circle
+            for (let t = 0; t < 2; t++) {
+                const offset = (t * Math.PI) / 3;
+                for (let e = 0; e < 3; e++) {
+                    const a1 = offset + (e * Math.PI * 2) / 3;
+                    const a2 = offset + ((e + 1) * Math.PI * 2) / 3;
+                    for (let s = 0; s < 40; s++) {
+                        const f = s / 40;
+                        const x = THREE.MathUtils.lerp(Math.cos(a1) * 3.1, Math.cos(a2) * 3.1, f);
+                        const z = THREE.MathUtils.lerp(Math.sin(a1) * 3.1, Math.sin(a2) * 3.1, f);
+                        pts.push(x, 0, z);
+                        cols.push(1.0, 0.85, 0.45);
+                    }
+                }
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+            geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+            const mat = new THREE.PointsMaterial({
+                size: 0.14,
+                map: dustTexture,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.72,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const ring = new THREE.Points(geo, mat);
+            magicCircleGroup.add(ring);
+            return ring;
+        }
+        const magicCirclePoints = buildMagicCircle();
+
+        /**
+         * 2B. PULSE RING (Triggers when Tree reaches 100% density)
+         */
+        const pulseRingGeo = new THREE.RingGeometry(0.8, 1.05, 64);
+        const pulseRingMat = new THREE.MeshBasicMaterial({
+            color: 0xffe082,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const pulseRingMesh = new THREE.Mesh(pulseRingGeo, pulseRingMat);
+        pulseRingMesh.rotation.x = -Math.PI / 2;
+        pulseRingMesh.position.y = -0.25;
+        scene.add(pulseRingMesh);
+
+        /**
+         * 2C. MAGICAL STARDUST CHRISTMAS TREE (5,500 Particles)
+         */
+        const TREE_COUNT = 5500;
+        const treeGeo = new THREE.BufferGeometry();
+        const treePos = new Float32Array(TREE_COUNT * 3);
+        const treeHomePos = new Float32Array(TREE_COUNT * 3);
+        const treeCloudPos = new Float32Array(TREE_COUNT * 3);
+        const treeColors = new Float32Array(TREE_COUNT * 3);
+        const treeBaseColors = new Float32Array(TREE_COUNT * 3);
+
+        const colEmerald = new THREE.Color(0x10b981);
+        const colForest = new THREE.Color(0x059669);
+        const colGold = new THREE.Color(0xfcd34d);
+        const colSilver = new THREE.Color(0xe2e8f0);
+
+        for (let i = 0; i < TREE_COUNT; i++) {
+            const i3 = i * 3;
+            // Stratified cone shape for lush layered Christmas tree
+            const hNorm = Math.pow(Math.random(), 0.85); // 0 bottom, 1 top
+            const y = hNorm * 6.4 - 0.1;
+            const tier = Math.sin(hNorm * Math.PI * 7) * 0.22;
+            const maxR = (1 - hNorm) * 2.55 + (hNorm < 0.9 ? tier * (1 - hNorm) : 0);
+            const r = Math.sqrt(Math.random()) * Math.max(0.05, maxR);
+            const angle = Math.random() * Math.PI * 2;
+
+            treeHomePos[i3] = Math.cos(angle) * r;
+            treeHomePos[i3 + 1] = y;
+            treeHomePos[i3 + 2] = Math.sin(angle) * r;
+
+            // Floating chaotic mist positions for Stage 1
+            const cloudR = 2.8 + Math.random() * 5.2;
+            const cloudA = Math.random() * Math.PI * 2;
+            const cloudY = Math.random() * 7.2 - 0.5;
+            treeCloudPos[i3] = Math.cos(cloudA) * cloudR;
+            treeCloudPos[i3 + 1] = cloudY;
+            treeCloudPos[i3 + 2] = Math.sin(cloudA) * cloudR;
+
+            treePos[i3] = treeCloudPos[i3];
+            treePos[i3 + 1] = treeCloudPos[i3 + 1];
+            treePos[i3 + 2] = treeCloudPos[i3 + 2];
+
+            // Color mix: Emerald, Deep Green, Gold & Silver dust
+            const rnd = Math.random();
+            let c = colEmerald;
+            if (rnd < 0.45) c = colEmerald;
+            else if (rnd < 0.78) c = colForest;
+            else if (rnd < 0.91) c = colGold;
+            else c = colSilver;
+
+            treeBaseColors[i3] = c.r;
+            treeBaseColors[i3 + 1] = c.g;
+            treeBaseColors[i3 + 2] = c.b;
+            treeColors[i3] = c.r;
+            treeColors[i3 + 1] = c.g;
+            treeColors[i3 + 2] = c.b;
+        }
+        treeGeo.setAttribute('position', new THREE.BufferAttribute(treePos, 3));
+        treeGeo.setAttribute('color', new THREE.BufferAttribute(treeColors, 3));
+
+        const treeMat = new THREE.PointsMaterial({
+            size: 0.16,
+            map: dustTexture,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.95,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const treePoints = new THREE.Points(treeGeo, treeMat);
+        treeRoot.add(treePoints);
+
+        /**
+         * 2D. 4 INTERACTIVE MAGIC ORBS (Stage 2)
+         */
+        const ORB_DEFS = [
+            { id: 'baubles', color: 0xff2a55, accent: 0xffe4e6, pos: new THREE.Vector3(-4.2, 3.8, 0.5) }, // Ruby & Silver
+            { id: 'ribbon',  color: 0xffc83b, accent: 0xfff7d6, pos: new THREE.Vector3(-3.8, 1.8, 0.5) }, // Liquid Gold
+            { id: 'lights',  color: 0x67e8f9, accent: 0xffffff, pos: new THREE.Vector3( 4.2, 3.8, 0.5) }, // Ice Blue / White
+            { id: 'star',    color: 0xffea70, accent: 0xffffff, pos: new THREE.Vector3( 3.8, 1.8, 0.5) }  // Super Gold Star
+        ];
+        const magicOrbs = [];
+
+        function createOrbParticles(def) {
+            const group = new THREE.Group();
+            group.position.copy(def.pos);
+            group.userData = { id: def.id, basePos: def.pos.clone(), color: def.color };
+            const count = 140;
+            const pts = new Float32Array(count * 3);
+            const cols = new Float32Array(count * 3);
+            const c1 = new THREE.Color(def.color);
+            const c2 = new THREE.Color(def.accent);
+
+            for (let i = 0; i < count; i++) {
+                const i3 = i * 3;
+                const r = 0.1 + Math.random() * 0.42;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                pts[i3] = r * Math.sin(phi) * Math.cos(theta);
+                pts[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+                pts[i3 + 2] = r * Math.cos(phi);
+                const c = Math.random() > 0.35 ? c1 : c2;
+                cols[i3] = c.r; cols[i3 + 1] = c.g; cols[i3 + 2] = c.b;
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+            g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+            const m = new THREE.PointsMaterial({
+                size: 0.18,
+                map: dustTexture,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const p = new THREE.Points(g, m);
+            group.add(p);
+            group.userData.mat = m;
+            scene.add(group);
+            return group;
+        }
+        ORB_DEFS.forEach(def => magicOrbs.push(createOrbParticles(def)));
+
+        /**
+         * 2E. CRYSTALLIZED DECORATIONS (Baubles, Ribbon, Lights, Top Star, Gifts)
+         */
+        const decoGroup = new THREE.Group();
+        treeRoot.add(decoGroup);
+        let topStarGroup = null;
+        let fairyLightsPoints = null;
+
+        function spawnBaubles(worldPos) {
+            const localPos = treeRoot.worldToLocal(worldPos.clone());
+            // Snap gently toward tree surface cone
+            const hNorm = THREE.MathUtils.clamp((localPos.y + 0.1) / 6.4, 0.08, 0.88);
+            const targetR = (1 - hNorm) * 2.4;
+            const angle = Math.atan2(localPos.z, localPos.x);
+            const center = new THREE.Vector3(Math.cos(angle) * targetR, hNorm * 6.4 - 0.1, Math.sin(angle) * targetR);
+
+            // Spawn a cluster of 3 crystalline baubles made of particles
+            for (let b = 0; b < 3; b++) {
+                const offA = angle + (b - 1) * 0.45;
+                const offY = center.y + (Math.random() - 0.5) * 0.5;
+                const rC = (1 - THREE.MathUtils.clamp((offY + 0.1) / 6.4, 0.08, 0.88)) * 2.45;
+                const cPos = new THREE.Vector3(Math.cos(offA) * rC, offY, Math.sin(offA) * rC);
+
+                const pts = [];
+                const cols = [];
+                const isSilver = Math.random() > 0.65;
+                const col = new THREE.Color(isSilver ? 0xe2e8f0 : 0xff2255);
+                for (let i = 0; i < 65; i++) {
+                    const th = Math.random() * Math.PI * 2;
+                    const ph = Math.acos(2 * Math.random() - 1);
+                    const rr = 0.22;
+                    pts.push(cPos.x + rr * Math.sin(ph) * Math.cos(th), cPos.y + rr * Math.sin(ph) * Math.sin(th), cPos.z + rr * Math.cos(ph));
+                    cols.push(col.r, col.g, col.b);
+                }
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+                g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+                const m = new THREE.PointsMaterial({ size: 0.14, map: dustTexture, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+                decoGroup.add(new THREE.Points(g, m));
+            }
+            spawnMagicBurst(worldPos, 0xff2a55);
+            STATE.ornamentsPlaced++;
+        }
+
+        function spawnRibbon() {
+            if (STATE.ribbonPlaced) return;
+            STATE.ribbonPlaced = true;
+            const pts = [];
+            const cols = [];
+            const count = 900;
+            for (let i = 0; i < count; i++) {
+                const t = i / count;
+                const y = t * 6.0;
+                const r = (1 - t * 0.92) * 2.65;
+                const a = t * Math.PI * 10;
+                const spread = (Math.random() - 0.5) * 0.16;
+                pts.push(Math.cos(a) * r + spread, y + spread, Math.sin(a) * r + spread);
+                cols.push(1.0, 0.82, 0.28);
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+            g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+            const m = new THREE.PointsMaterial({ size: 0.18, map: dustTexture, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.95 });
+            decoGroup.add(new THREE.Points(g, m));
+            spawnMagicBurst(new THREE.Vector3(0, 3, 0), 0xffd25a);
+        }
+
+        function spawnFairyLights() {
+            if (STATE.lightsPlaced) return;
+            STATE.lightsPlaced = true;
+            const pts = [];
+            const cols = [];
+            for (let i = 0; i < 420; i++) {
+                const h = Math.pow(Math.random(), 0.85);
+                const y = h * 6.1;
+                const r = (1 - h) * 2.58;
+                const a = Math.random() * Math.PI * 2;
+                pts.push(Math.cos(a) * r, y, Math.sin(a) * r);
+                const c = Math.random() > 0.4 ? new THREE.Color(0x99f6ff) : new THREE.Color(0xffffff);
+                cols.push(c.r, c.g, c.b);
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+            g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+            const m = new THREE.PointsMaterial({ size: 0.26, map: dustTexture, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+            fairyLightsPoints = new THREE.Points(g, m);
+            decoGroup.add(fairyLightsPoints);
+            spawnMagicBurst(new THREE.Vector3(0, 3.4, 0), 0x67e8f9);
+        }
+
+        function spawnTopStar() {
+            if (STATE.starPlaced) return;
+            STATE.starPlaced = true;
+            topStarGroup = new THREE.Group();
+            topStarGroup.position.set(0, 6.55, 0);
+            const pts = [];
+            const cols = [];
+            // 5-pointed star crystal particle geometry
+            for (let i = 0; i < 280; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const k = 5;
+                const rShape = Math.pow(Math.abs(Math.cos(a * k * 0.5)), 2.8) * 0.85 + 0.18;
+                const r = Math.random() * rShape;
+                pts.push(Math.cos(a) * r, Math.sin(a) * r, (Math.random() - 0.5) * 0.18);
+                cols.push(1.0, 0.92, 0.45);
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+            g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+            const m = new THREE.PointsMaterial({ size: 0.24, map: dustTexture, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+            topStarGroup.add(new THREE.Points(g, m));
+            decoGroup.add(topStarGroup);
+            spawnMagicBurst(new THREE.Vector3(0, 6.55, 0), 0xffe870);
+        }
+
+        function spawnGiftBox(worldPos, colorHex) {
+            const localPos = treeRoot.worldToLocal(worldPos.clone());
+            const angle = Math.atan2(localPos.z, localPos.x);
+            const dist = 1.6 + Math.random() * 1.1;
+            const cx = Math.cos(angle) * dist;
+            const cz = Math.sin(angle) * dist;
+            const pts = [];
+            const cols = [];
+            const col = new THREE.Color(colorHex);
+            const gold = new THREE.Color(0xffd766);
+            const s = 0.55;
+
+            for (let i = 0; i < 220; i++) {
+                const face = Math.floor(Math.random() * 6);
+                let x = (Math.random() - 0.5) * s;
+                let y = (Math.random() - 0.5) * s;
+                let z = (Math.random() - 0.5) * s;
+                if (face === 0) x = s / 2;
+                else if (face === 1) x = -s / 2;
+                else if (face === 2) y = s / 2;
+                else if (face === 3) y = -s / 2;
+                else if (face === 4) z = s / 2;
+                else z = -s / 2;
+                pts.push(cx + x, y + s / 2 - 0.25, cz + z);
+                const isRibbon = Math.abs(x) < 0.08 || Math.abs(z) < 0.08;
+                const c = isRibbon ? gold : col;
+                cols.push(c.r, c.g, c.b);
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+            g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+            const m = new THREE.PointsMaterial({ size: 0.14, map: dustTexture, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+            decoGroup.add(new THREE.Points(g, m));
+            spawnMagicBurst(new THREE.Vector3(cx, 0.2, cz), colorHex);
+        }
+
+        /**
+         * 2F. MAGIC BURSTS & WAND TRAIL
+         */
+        const bursts = [];
+        function spawnMagicBurst(pos, colorHex) {
+            const count = 90;
+            const pts = new Float32Array(count * 3);
+            const vels = [];
+            const col = new THREE.Color(colorHex);
+            const cols = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                pts[i * 3] = pos.x; pts[i * 3 + 1] = pos.y; pts[i * 3 + 2] = pos.z;
+                vels.push(new THREE.Vector3((Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 4.5));
+                cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b;
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+            g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+            const m = new THREE.PointsMaterial({ size: 0.2, map: dustTexture, vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+            const p = new THREE.Points(g, m);
+            scene.add(p);
+            bursts.push({ mesh: p, vels, life: 1.0 });
+        }
+
+        // Magic Wand Trail for Finger Tracking
+        const TRAIL_MAX = 60;
+        const trailPos = new Float32Array(TRAIL_MAX * 3);
+        const trailGeo = new THREE.BufferGeometry();
+        trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+        const trailMat = new THREE.PointsMaterial({ size: 0.22, color: 0xffe58f, map: dustTexture, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+        const trailPoints = new THREE.Points(trailGeo, trailMat);
+        scene.add(trailPoints);
+        let trailIdx = 0;
+        function addTrailPoint(vec) {
+            trailPos[trailIdx * 3] = vec.x;
+            trailPos[trailIdx * 3 + 1] = vec.y;
+            trailPos[trailIdx * 3 + 2] = vec.z;
+            trailIdx = (trailIdx + 1) % TRAIL_MAX;
+            trailGeo.attributes.position.needsUpdate = true;
+        }
+
+        // 3D Dual-Hand Arc of Stardust (Multicolor Realistic Magic Stream)
+        const ARC_COUNT = 110;
+        const arcPos = new Float32Array(ARC_COUNT * 3);
+        const arcCols = new Float32Array(ARC_COUNT * 3);
+        const arcGeo = new THREE.BufferGeometry();
+        arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPos, 3));
+        arcGeo.setAttribute('color', new THREE.BufferAttribute(arcCols, 3));
+        const arcMat = new THREE.PointsMaterial({ size: 0.34, map: dustTexture, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+        const arcPoints = new THREE.Points(arcGeo, arcMat);
+        scene.add(arcPoints);
+
+        /**
+         * 2G. GRAND FINALE GOLDEN SNOWFALL
+         */
+        const SNOW_COUNT = 1200;
+        const snowPos = new Float32Array(SNOW_COUNT * 3);
+        for (let i = 0; i < SNOW_COUNT; i++) {
+            snowPos[i * 3] = (Math.random() - 0.5) * 22;
+            snowPos[i * 3 + 1] = Math.random() * 14 - 1;
+            snowPos[i * 3 + 2] = (Math.random() - 0.5) * 16;
+        }
+        const snowGeo = new THREE.BufferGeometry();
+        snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+        const snowMat = new THREE.PointsMaterial({ size: 0.14, color: 0xffe49e, map: dustTexture, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false });
+        const snowPoints = new THREE.Points(snowGeo, snowMat);
+        scene.add(snowPoints);
+
+        /**
+         * 2H. MAGICAL GREETING PARTICLES ("Selamat Natal Tahun 2026")
+         */
+        let greetingPoints = null;
+        let greetingHomePos = null;
+        let greetingScatterPos = null;
+        function buildGreetingParticles() {
+            const c = document.createElement('canvas');
+            c.width = 1024;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, c.width, c.height);
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '600 72px Inter, sans-serif';
+            ctx.fillText('Selamat Natal', c.width / 2, 88);
+            ctx.font = '500 58px Inter, sans-serif';
+            ctx.fillText('Tahun 2026', c.width / 2, 174);
+
+            const imgData = ctx.getImageData(0, 0, c.width, c.height).data;
+            const home = [];
+            const scatter = [];
+            const pos = [];
+            const cols = [];
+            const cGold = new THREE.Color(0xffdf7e);
+            const cWhite = new THREE.Color(0xfff8dc);
+            const cCyan = new THREE.Color(0x99f6ff);
+
+            for (let y = 0; y < c.height; y += 3) {
+                for (let x = 0; x < c.width; x += 3) {
+                    const idx = (y * c.width + x) * 4;
+                    if (imgData[idx] > 120) {
+                        const wx = ((x / c.width) - 0.5) * 9.8;
+                        const wy = ((0.5 - y / c.height) * 2.5) + 4.35;
+                        const wz = 2.6 + (Math.random() - 0.5) * 0.25;
+                        home.push(wx, wy, wz);
+
+                        const sx = wx + (Math.random() - 0.5) * 6.5;
+                        const sy = wy + (Math.random() - 0.5) * 5.0;
+                        const sz = wz + (Math.random() - 0.5) * 5.0;
+                        scatter.push(sx, sy, sz);
+                        pos.push(sx, sy, sz);
+
+                        const rnd = Math.random();
+                        const col = rnd < 0.65 ? cGold : (rnd < 0.9 ? cWhite : cCyan);
+                        cols.push(col.r, col.g, col.b);
+                    }
+                }
+            }
+            greetingHomePos = new Float32Array(home);
+            greetingScatterPos = new Float32Array(scatter);
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+            const m = new THREE.PointsMaterial({
+                size: 0.13,
+                map: dustTexture,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            greetingPoints = new THREE.Points(g, m);
+            scene.add(greetingPoints);
+        }
+        buildGreetingParticles();
+
+        /**
+         * =========================================================================
+         * 3. TRIGGER HELPERS (FINALE & RESET)
+         * =========================================================================
+         */
+        function triggerGrandFinale() {
+            if (STATE.finaleActive) return;
+            STATE.summonProgress = 1;
+            STATE.stage = 3;
+            STATE.finaleActive = true;
+            STATE.finaleWaveY = 0;
+            spawnRibbon();
+            spawnFairyLights();
+            spawnTopStar();
+            audioEngine.toggle(true); // Auto start remix music
+            document.getElementById('btn-finale').classList.add('active');
+        }
+
+        function resetMagic() {
+            STATE.stage = 1;
+            STATE.summonProgress = 0;
+            STATE.finaleActive = false;
+            STATE.ornamentsPlaced = 0;
+            STATE.ribbonPlaced = false;
+            STATE.lightsPlaced = false;
+            STATE.starPlaced = false;
+            STATE.greetingActive = false;
+            STATE.greetingProgress = 0;
+            STATE.targetScale = 1;
+            STATE.targetRotationY = 0;
+            STATE.draggingOrbIndex = -1;
+            while (decoGroup.children.length > 0) {
+                decoGroup.remove(decoGroup.children[0]);
+            }
+            topStarGroup = null;
+            fairyLightsPoints = null;
+            document.getElementById('btn-finale').classList.remove('active');
+            magicOrbs.forEach(o => o.position.copy(o.userData.basePos));
+        }
+
+        /**
+         * =========================================================================
+         * 4. MEDIAPIPE HANDS (3D HAND TRACKING & PiP ARC VISUALIZATION)
+         * =========================================================================
+         */
+        const videoEl = document.getElementById('webcam-video');
+        const pipCanvas = document.getElementById('pip-canvas');
+        const pipCtx = pipCanvas.getContext('2d');
+        const pipContainer = document.getElementById('pip-container');
+
+        let cameraActive = true;
+        let mpCamera = null;
+        let lastHandX = null;
+
+        // Helper: Detect if a hand is making a fist (fingers curled toward palm)
+        function isHandFist(lm) {
+            const wrist = lm[0];
+            const tips = [8, 12, 16, 20];
+            const pips = [6, 10, 14, 18];
+            let curled = 0;
+            for (let i = 0; i < tips.length; i++) {
+                const tipDist = Math.hypot(lm[tips[i]].x - wrist.x, lm[tips[i]].y - wrist.y);
+                const pipDist = Math.hypot(lm[pips[i]].x - wrist.x, lm[pips[i]].y - wrist.y);
+                if (tipDist < pipDist * 1.05) curled++;
+            }
+            return curled >= 4;
+        }
+
+        // Helper: Detect thumbs-up gesture (thumb raised, other 4 fingers curled)
+        function isHandThumbsUp(lm) {
+            const wrist = lm[0];
+            const thumbUp = lm[4].y < lm[3].y && lm[3].y < lm[2].y;
+            const tips = [8, 12, 16, 20];
+            const pips = [6, 10, 14, 18];
+            let curled = 0;
+            for (let i = 0; i < tips.length; i++) {
+                const tipDist = Math.hypot(lm[tips[i]].x - wrist.x, lm[tips[i]].y - wrist.y);
+                const pipDist = Math.hypot(lm[pips[i]].x - wrist.x, lm[pips[i]].y - wrist.y);
+                if (tipDist < pipDist * 1.08) curled++;
+            }
+            return thumbUp && curled >= 3;
+        }
+
+        function mapHandToWorld(lm) {
+            // Convert normalized webcam coords (mirrored) to 3D space
+            const x = (0.5 - lm.x) * 11.5;
+            const y = (1 - lm.y) * 7.8 - 0.3;
+            return new THREE.Vector3(x, y, 0.5);
+        }
+
+        function onHandsResults(results) {
+            // Resize PiP canvas cleanly
+            if (pipCanvas.width !== pipContainer.clientWidth) {
+                pipCanvas.width = pipContainer.clientWidth;
+                pipCanvas.height = pipContainer.clientHeight;
+            }
+            pipCtx.save();
+            pipCtx.clearRect(0, 0, pipCanvas.width, pipCanvas.height);
+
+            // Draw original webcam video cleanly
+            pipCtx.globalAlpha = 1.0;
+            pipCtx.drawImage(results.image, 0, 0, pipCanvas.width, pipCanvas.height);
+
+            const hands = results.multiHandLandmarks || [];
+            arcMat.opacity = THREE.MathUtils.lerp(arcMat.opacity, 0, 0.15);
+
+            if (hands.length > 0) {
+                // Draw subtle glowing landmarks on PiP
+                hands.forEach(lm => {
+                    const idxTip = lm[8];
+                    const thumbTip = lm[4];
+                    const wrist = lm[0];
+
+                    // Subtle golden dot on index tip
+                    pipCtx.beginPath();
+                    pipCtx.arc(idxTip.x * pipCanvas.width, idxTip.y * pipCanvas.height, 4, 0, Math.PI * 2);
+                    pipCtx.fillStyle = '#ffe082';
+                    pipCtx.shadowColor = '#ffd54f';
+                    pipCtx.shadowBlur = 10;
+                    pipCtx.fill();
+
+                    // Magic wand trail in 3D
+                    const wPos = mapHandToWorld(idxTip);
+                    addTrailPoint(wPos);
+                });
+
+                // SINGLE HAND LOGIC
+                if (hands.length === 1) {
+                    const lm = hands[0];
+                    const thumb = lm[4], index = lm[8], middle = lm[12], wrist = lm[0];
+                    const pinchDist = Math.hypot(thumb.x - index.x, thumb.y - index.y);
+                    const isPinching = pinchDist < 0.055;
+                    const handPos3D = mapHandToWorld(index);
+
+                    // Stage 1: Raise hand or swirl to summon the tree
+                    if (STATE.stage === 1) {
+                        if (wrist.y < 0.78) {
+                            STATE.summonProgress = Math.min(1, STATE.summonProgress + 0.022);
+                            if (STATE.summonProgress >= 1) {
+                                STATE.stage = 2;
+                                STATE.pulseRingActive = true;
+                                STATE.pulseRingRadius = 0.2;
+                            }
+                        }
+                    } else {
+                        // Stage 2/3: Pinch & drag orb or rotate tree
+                        if (isPinching) {
+                            if (STATE.draggingOrbIndex === -1) {
+                                let minD = 1.6;
+                                magicOrbs.forEach((orb, idx) => {
+                                    const d = orb.position.distanceTo(handPos3D);
+                                    if (d < minD) { minD = d; STATE.draggingOrbIndex = idx; }
+                                });
+                            }
+                            if (STATE.draggingOrbIndex !== -1) {
+                                magicOrbs[STATE.draggingOrbIndex].position.lerp(handPos3D, 0.25);
+                            }
+                        } else {
+                            if (STATE.draggingOrbIndex !== -1) {
+                                releaseOrb(STATE.draggingOrbIndex);
+                                STATE.draggingOrbIndex = -1;
+                            }
+                            // Open palm horizontal swipe rotates tree 360°
+                            if (lastHandX !== null) {
+                                const dx = index.x - lastHandX;
+                                STATE.targetRotationY -= dx * 5.2;
+                            }
+                            lastHandX = index.x;
+                        }
+                    }
+                } else {
+                    lastHandX = null;
+                }
+
+                // DUAL-HAND LOGIC (Arc of Stardust, Scale Control, Vortex Rotation, Finale, Fist Reset)
+                if (hands.length === 2) {
+                    // Both hands thumbs-up => Summon magical "Selamat Natal Tahun 2026" stardust
+                    if (isHandThumbsUp(hands[0]) && isHandThumbsUp(hands[1])) {
+                        if (!STATE.greetingActive) {
+                            STATE.greetingActive = true;
+                            spawnMagicBurst(new THREE.Vector3(0, 4.35, 2.6), 0xffdf7e);
+                        }
+                    }
+
+                    // Both hands closed into fists => Reset Christmas Tree back to initial mist state
+                    if (isHandFist(hands[0]) && isHandFist(hands[1])) {
+                        if (STATE.stage !== 1 || STATE.summonProgress > 0.05) {
+                            resetMagic();
+                        }
+                        pipCtx.restore();
+                        return;
+                    }
+
+                    const p1 = hands[0][9]; // Palm center 1
+                    const p2 = hands[1][9]; // Palm center 2
+                    const nowSec = performance.now() * 0.001;
+
+                    // Draw multicolor glowing Arc on PiP overlay
+                    const x1 = p1.x * pipCanvas.width, y1 = p1.y * pipCanvas.height;
+                    const x2 = p2.x * pipCanvas.width, y2 = p2.y * pipCanvas.height;
+                    const cx = (x1 + x2) * 0.5;
+                    const cy = (y1 + y2) * 0.5 - 24 + Math.sin(nowSec * 6) * 8;
+                    const grad = pipCtx.createLinearGradient(x1, y1, x2, y2);
+                    grad.addColorStop(0.0, '#ffd54f');
+                    grad.addColorStop(0.25, '#67e8f9');
+                    grad.addColorStop(0.5, '#f472b6');
+                    grad.addColorStop(0.75, '#a78bfa');
+                    grad.addColorStop(1.0, '#34d399');
+
+                    // Outer soft aura arc
+                    pipCtx.beginPath();
+                    pipCtx.moveTo(x1, y1);
+                    pipCtx.quadraticCurveTo(cx, cy, x2, y2);
+                    pipCtx.strokeStyle = grad;
+                    pipCtx.lineWidth = 7;
+                    pipCtx.globalAlpha = 0.35;
+                    pipCtx.shadowColor = '#f472b6';
+                    pipCtx.shadowBlur = 18;
+                    pipCtx.stroke();
+
+                    // Inner bright energy filament
+                    pipCtx.beginPath();
+                    pipCtx.moveTo(x1, y1);
+                    pipCtx.quadraticCurveTo(cx, cy + Math.cos(nowSec * 11) * 6, x2, y2);
+                    pipCtx.strokeStyle = grad;
+                    pipCtx.lineWidth = 2.6;
+                    pipCtx.globalAlpha = 0.95;
+                    pipCtx.shadowColor = '#67e8f9';
+                    pipCtx.shadowBlur = 14;
+                    pipCtx.stroke();
+                    pipCtx.globalAlpha = 1.0;
+
+                    // Draw 3D Multicolor Arc of Stardust between both hands
+                    const w1 = mapHandToWorld(p1);
+                    const w2 = mapHandToWorld(p2);
+                    arcMat.opacity = 0.98;
+                    const tempColor = new THREE.Color();
+                    for (let i = 0; i < ARC_COUNT; i++) {
+                        const t = i / (ARC_COUNT - 1);
+                        const arcLift = Math.sin(t * Math.PI) * 0.78;
+                        const waveA = Math.sin(t * 14 - nowSec * 10) * 0.16;
+                        const waveB = Math.cos(t * 10 + nowSec * 8) * 0.14;
+                        const scatter = (Math.random() - 0.5) * 0.18;
+                        const isCore = i % 3 === 0;
+
+                        arcPos[i * 3] = THREE.MathUtils.lerp(w1.x, w2.x, t) + (isCore ? waveB * 0.3 : scatter);
+                        arcPos[i * 3 + 1] = THREE.MathUtils.lerp(w1.y, w2.y, t) + arcLift + (isCore ? waveA : waveA * 0.5 + scatter);
+                        arcPos[i * 3 + 2] = THREE.MathUtils.lerp(w1.z, w2.z, t) + 0.55 + (isCore ? 0 : scatter * 0.7);
+
+                        // Flowing rainbow cosmic spectrum (HSL shift over time)
+                        const hue = (t * 0.85 + nowSec * 0.45) % 1.0;
+                        tempColor.setHSL(hue, 0.95, isCore ? 0.78 : 0.62);
+                        arcCols[i * 3] = tempColor.r;
+                        arcCols[i * 3 + 1] = tempColor.g;
+                        arcCols[i * 3 + 2] = tempColor.b;
+                    }
+                    arcGeo.attributes.position.needsUpdate = true;
+                    arcGeo.attributes.color.needsUpdate = true;
+
+                    // Dual-hand Scale Control
+                    const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+                    STATE.targetScale = THREE.MathUtils.clamp(0.65 + dist * 1.45, 0.6, 1.85);
+
+                    // Dual-hand Vortex Rotation (height difference)
+                    const dy = p1.y - p2.y;
+                    STATE.targetRotationY += dy * 0.08;
+
+                    // Summon faster if dual hands are up
+                    if (STATE.stage === 1) {
+                        STATE.summonProgress = Math.min(1, STATE.summonProgress + 0.04);
+                        if (STATE.summonProgress >= 1) {
+                            STATE.stage = 2;
+                            STATE.pulseRingActive = true;
+                            STATE.pulseRingRadius = 0.2;
+                        }
+                    }
+
+                    // Dual-hand Finale Gesture (wide open palms facing camera)
+                    if (dist > 0.58 && STATE.stage >= 2 && !STATE.finaleActive) {
+                        triggerGrandFinale();
+                    }
+                }
+            } else {
+                lastHandX = null;
+                STATE.targetScale = 1.0; // Smoothly return to original scale
+                if (STATE.draggingOrbIndex !== -1) {
+                    releaseOrb(STATE.draggingOrbIndex);
+                    STATE.draggingOrbIndex = -1;
+                }
+            }
+            pipCtx.restore();
+        }
+
+        function releaseOrb(idx) {
+            const orb = magicOrbs[idx];
+            const pos = orb.position.clone();
+            const id = orb.userData.id;
+
+            // Dropped near floor => Gift box!
+            if (pos.y < 1.15 && Math.abs(pos.x) < 3.6) {
+                spawnGiftBox(pos, orb.userData.color);
+            } else if (Math.abs(pos.x) < 3.2) {
+                // Dropped on tree => Crystallize accessory!
+                if (id === 'baubles') spawnBaubles(pos);
+                else if (id === 'ribbon') spawnRibbon();
+                else if (id === 'lights') spawnFairyLights();
+                else if (id === 'star') spawnTopStar();
+            }
+            orb.position.copy(orb.userData.basePos);
+        }
+
+        // Initialize MediaPipe Hands
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+        hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.65,
+            minTrackingConfidence: 0.6
+        });
+        hands.onResults(onHandsResults);
+
+        async function startWebcam() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                cameraActive = false;
+                pipContainer.classList.add('hidden-pip');
+                document.getElementById('btn-cam').classList.remove('active');
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: 'user' },
+                    audio: false
+                });
+                videoEl.srcObject = stream;
+                await videoEl.play();
+                pipContainer.classList.remove('hidden-pip');
+                cameraActive = true;
+                document.getElementById('btn-cam').classList.add('active');
+
+                const processFrame = async () => {
+                    if (cameraActive && videoEl.readyState >= 2) {
+                        try {
+                            await hands.send({ image: videoEl });
+                        } catch (_) {}
+                    }
+                    if (cameraActive) {
+                        requestAnimationFrame(processFrame);
+                    }
+                };
+                requestAnimationFrame(processFrame);
+            } catch (err) {
+                // Safe silent fallback to mouse mode if camera times out or permission denied
+                cameraActive = false;
+                pipContainer.classList.add('hidden-pip');
+                document.getElementById('btn-cam').classList.remove('active');
+            }
+        }
+
+        // Auto-start webcam on load
+        window.addEventListener('load', () => {
+            startWebcam();
+        });
+
+        /**
+         * =========================================================================
+         * 5. FULL MOUSE / TOUCH FALLBACK INTERACTION
+         * =========================================================================
+         */
+        let isMouseDown = false;
+        let lastMouseX = 0;
+        const raycaster = new THREE.Raycaster();
+        const mouseNDC = new THREE.Vector2();
+        const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.5);
+
+        function updateMouseNDC(clientX, clientY) {
+            mouseNDC.x = (clientX / window.innerWidth) * 2 - 1;
+            mouseNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+        }
+
+        container.addEventListener('pointerdown', (e) => {
+            isMouseDown = true;
+            lastMouseX = e.clientX;
+            updateMouseNDC(e.clientX, e.clientY);
+
+            // Auto summon slightly on click if in Stage 1
+            if (STATE.stage === 1) {
+                STATE.summonProgress = Math.min(1, STATE.summonProgress + 0.35);
+                if (STATE.summonProgress >= 1) {
+                    STATE.stage = 2;
+                    STATE.pulseRingActive = true;
+                    STATE.pulseRingRadius = 0.2;
+                }
+                return;
+            }
+
+            // Check if user grabbed one of the 4 magic orbs
+            raycaster.setFromCamera(mouseNDC, camera);
+            const hitPoint = new THREE.Vector3();
+            raycaster.ray.intersectPlane(dragPlane, hitPoint);
+            magicOrbs.forEach((orb, idx) => {
+                if (orb.position.distanceTo(hitPoint) < 0.9) {
+                    STATE.draggingOrbIndex = idx;
+                }
+            });
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            updateMouseNDC(e.clientX, e.clientY);
+            if (!isMouseDown) return;
+
+            if (STATE.draggingOrbIndex !== -1) {
+                raycaster.setFromCamera(mouseNDC, camera);
+                const hitPoint = new THREE.Vector3();
+                raycaster.ray.intersectPlane(dragPlane, hitPoint);
+                magicOrbs[STATE.draggingOrbIndex].position.lerp(hitPoint, 0.35);
+                addTrailPoint(hitPoint);
+            } else {
+                const dx = e.clientX - lastMouseX;
+                STATE.targetRotationY += dx * 0.009;
+                lastMouseX = e.clientX;
+            }
+        });
+
+        window.addEventListener('pointerup', () => {
+            isMouseDown = false;
+            if (STATE.draggingOrbIndex !== -1) {
+                releaseOrb(STATE.draggingOrbIndex);
+                STATE.draggingOrbIndex = -1;
+            }
+        });
+
+        // UI Buttons Events
+        document.getElementById('btn-cam').addEventListener('click', () => {
+            cameraActive = !cameraActive;
+            const btn = document.getElementById('btn-cam');
+            if (cameraActive) {
+                btn.classList.add('active');
+                pipContainer.classList.remove('hidden-pip');
+                startWebcam();
+            } else {
+                btn.classList.remove('active');
+                pipContainer.classList.add('hidden-pip');
+                if (videoEl.srcObject) {
+                    videoEl.srcObject.getTracks().forEach(t => t.stop());
+                    videoEl.srcObject = null;
+                }
+            }
+        });
+
+        document.getElementById('btn-music').addEventListener('click', () => audioEngine.toggle());
+        document.getElementById('btn-reset').addEventListener('click', () => resetMagic());
+        document.getElementById('btn-finale').addEventListener('click', () => triggerGrandFinale());
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        /**
+         * =========================================================================
+         * 6. MAIN ANIMATION LOOP (SMOOTH LERP, PHYSICS & BEAT-REACTIVE VISUALS)
+         * =========================================================================
+         */
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.elapsedTime;
+
+            audioEngine.update(dt);
+            const beatBoost = audioEngine.beatEnergy * 0.25;
+
+            // Smooth rotation & scale interpolation (anti-jitter)
+            STATE.currentRotationY = THREE.MathUtils.lerp(STATE.currentRotationY, STATE.targetRotationY, 0.08);
+            STATE.currentScale = THREE.MathUtils.lerp(STATE.currentScale, STATE.targetScale + beatBoost * 0.12, 0.08);
+            treeRoot.rotation.y = STATE.currentRotationY;
+            treeRoot.scale.setScalar(STATE.currentScale);
+
+            // Auto subtle spin in Finale mode
+            if (STATE.finaleActive) {
+                STATE.targetRotationY += dt * 0.35;
+            }
+
+            // Magic circle floor rotation + beat reactivity
+            magicCirclePoints.rotation.y = elapsed * 0.18;
+            magicCirclePoints.material.opacity = 0.62 + audioEngine.beatEnergy * 0.35;
+            magicCircleGroup.scale.setScalar(1 + audioEngine.bassEnergy * 0.06);
+
+            // Update Pulse Ring (Stage 1 -> Stage 2 transition)
+            if (STATE.pulseRingActive) {
+                STATE.pulseRingRadius += dt * 7.5;
+                pulseRingMesh.scale.setScalar(STATE.pulseRingRadius);
+                pulseRingMat.opacity = Math.max(0, 1 - STATE.pulseRingRadius / 8.5);
+                if (pulseRingMat.opacity <= 0.01) STATE.pulseRingActive = false;
+            }
+
+            // Update Tree Particles (Spiral Summoning & Finale Shimmer Wave)
+            const tPos = treeGeo.attributes.position.array;
+            const tCol = treeGeo.attributes.color.array;
+            const p = STATE.summonProgress;
+            if (STATE.finaleActive) {
+                STATE.finaleWaveY = (STATE.finaleWaveY + dt * 4.5) % 8.5;
+            }
+            for (let i = 0; i < TREE_COUNT; i++) {
+                const i3 = i * 3;
+                const sway = Math.sin(elapsed * 0.8 + i * 0.05) * 0.08 * (1 - p);
+                const tx = THREE.MathUtils.lerp(treeCloudPos[i3], treeHomePos[i3], p) + sway;
+                const ty = THREE.MathUtils.lerp(treeCloudPos[i3 + 1], treeHomePos[i3 + 1], p);
+                const tz = THREE.MathUtils.lerp(treeCloudPos[i3 + 2], treeHomePos[i3 + 2], p) + sway;
+
+                tPos[i3] = THREE.MathUtils.lerp(tPos[i3], tx, 0.09);
+                tPos[i3 + 1] = THREE.MathUtils.lerp(tPos[i3 + 1], ty, 0.09);
+                tPos[i3 + 2] = THREE.MathUtils.lerp(tPos[i3 + 2], tz, 0.09);
+
+                // Shimmer wave color boost in Finale
+                let glow = 1 + audioEngine.beatEnergy * 0.35;
+                if (STATE.finaleActive) {
+                    const distWave = Math.abs(tPos[i3 + 1] - STATE.finaleWaveY);
+                    if (distWave < 0.8) glow += (0.8 - distWave) * 1.4;
+                }
+                tCol[i3] = Math.min(1, treeBaseColors[i3] * glow);
+                tCol[i3 + 1] = Math.min(1, treeBaseColors[i3 + 1] * glow);
+                tCol[i3 + 2] = Math.min(1, treeBaseColors[i3 + 2] * glow);
+            }
+            treeGeo.attributes.position.needsUpdate = true;
+            treeGeo.attributes.color.needsUpdate = true;
+
+            // Update 4 Floating Magic Orbs visibility & bobbing
+            const orbAlphaTarget = STATE.stage >= 2 ? 0.92 : 0.0;
+            magicOrbs.forEach((orb, idx) => {
+                orb.userData.mat.opacity = THREE.MathUtils.lerp(orb.userData.mat.opacity, orbAlphaTarget, 0.06);
+                orb.rotation.y += dt * 0.9;
+                if (STATE.draggingOrbIndex !== idx) {
+                    orb.position.y = orb.userData.basePos.y + Math.sin(elapsed * 1.6 + idx) * 0.16;
+                }
+            });
+
+            // Twinkle Fairy Lights & Rotate Top Star
+            if (fairyLightsPoints) {
+                fairyLightsPoints.material.size = 0.24 + Math.sin(elapsed * 6) * 0.05 + audioEngine.beatEnergy * 0.12;
+            }
+            if (topStarGroup) {
+                topStarGroup.rotation.y += dt * 1.8;
+                topStarGroup.scale.setScalar(1 + audioEngine.beatEnergy * 0.28);
+            }
+
+            // Update Magic Bursts
+            for (let i = bursts.length - 1; i >= 0; i--) {
+                const b = bursts[i];
+                b.life -= dt * 1.4;
+                const posArr = b.mesh.geometry.attributes.position.array;
+                for (let j = 0; j < b.vels.length; j++) {
+                    posArr[j * 3] += b.vels[j].x * dt;
+                    posArr[j * 3 + 1] += b.vels[j].y * dt;
+                    posArr[j * 3 + 2] += b.vels[j].z * dt;
+                }
+                b.mesh.geometry.attributes.position.needsUpdate = true;
+                b.mesh.material.opacity = Math.max(0, b.life);
+                if (b.life <= 0) {
+                    scene.remove(b.mesh);
+                    bursts.splice(i, 1);
+                }
+            }
+
+            // Update Grand Finale Golden Snowfall
+            if (STATE.finaleActive) {
+                snowMat.opacity = THREE.MathUtils.lerp(snowMat.opacity, 0.85, 0.04);
+                const sArr = snowGeo.attributes.position.array;
+                for (let i = 0; i < SNOW_COUNT; i++) {
+                    sArr[i * 3 + 1] -= dt * (0.9 + (i % 5) * 0.25);
+                    if (sArr[i * 3 + 1] < -0.5) sArr[i * 3 + 1] = 12;
+                }
+                snowGeo.attributes.position.needsUpdate = true;
+            } else {
+                snowMat.opacity = THREE.MathUtils.lerp(snowMat.opacity, 0.0, 0.08);
+            }
+
+            // Update Magical Greeting Stardust ("Selamat Natal Tahun 2026")
+            if (greetingPoints) {
+                const targetG = STATE.greetingActive ? 1.0 : 0.0;
+                STATE.greetingProgress = THREE.MathUtils.lerp(STATE.greetingProgress, targetG, 0.055);
+                greetingPoints.material.opacity = THREE.MathUtils.lerp(
+                    greetingPoints.material.opacity,
+                    STATE.greetingActive ? 0.96 : 0.0,
+                    0.06
+                );
+                if (greetingPoints.material.opacity > 0.01) {
+                    const gArr = greetingPoints.geometry.attributes.position.array;
+                    const gp = STATE.greetingProgress;
+                    for (let i = 0; i < gArr.length; i += 3) {
+                        const shimmer = Math.sin(elapsed * 2.2 + i * 0.02) * 0.03 * gp;
+                        gArr[i] = THREE.MathUtils.lerp(greetingScatterPos[i], greetingHomePos[i], gp);
+                        gArr[i + 1] = THREE.MathUtils.lerp(greetingScatterPos[i + 1], greetingHomePos[i + 1], gp) + shimmer;
+                        gArr[i + 2] = THREE.MathUtils.lerp(greetingScatterPos[i + 2], greetingHomePos[i + 2], gp);
+                    }
+                    greetingPoints.geometry.attributes.position.needsUpdate = true;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
